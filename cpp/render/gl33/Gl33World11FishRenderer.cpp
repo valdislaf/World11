@@ -292,12 +292,11 @@ void appendBodyCap(std::vector<std::uint32_t>& indices,
 void uploadFishBody(Gl33Mesh& mesh,
                     const Gl33Texture& texture,
                     float halfWidth,
-                    float halfHeight) {
-  constexpr std::size_t kSectionCount = 72U;
+                    float halfHeight, std::size_t sectionCount = 72U) {
   constexpr std::uint32_t kVerticesPerSection = 14U;
   constexpr std::uint32_t kBodyVerticesPerSection = 6U;
   const std::vector<FishBodySection> sections =
-      extractBodySections(texture, kSectionCount);
+      extractBodySections(texture, sectionCount);
 
   std::vector<Gl33Vertex> vertices;
   std::vector<std::uint32_t> indices;
@@ -345,13 +344,9 @@ layout(location = 3) in float aSurfaceType;
 
 uniform mat4 uView;
 uniform mat4 uProjection;
-uniform vec3 uFishPosition;
-uniform vec3 uForward;
-uniform vec3 uUp;
-uniform vec3 uSide;
-uniform float uTailPhase;
-uniform float uFishScale;
-uniform float uTailAmplitude;
+// xyz columns are the local frame and position. The spare components
+// carry scale, tail phase and amplitude for both single and instanced draws.
+uniform mat4 uPose[48];
 uniform float uFishHalfWidth;
 // Texture u of the three tail hinges, head to tail; set per species.
 uniform vec3 uTailJointsU;
@@ -379,6 +374,12 @@ vec3 rotatePointAroundY(vec3 point, float hingeX, float angle) {
 }
 
 void main() {
+  mat4 pose = uPose[gl_InstanceID];
+  vec3 forward = pose[0].xyz;
+  vec3 up = pose[1].xyz;
+  vec3 side = pose[2].xyz;
+  float phase = pose[1].w;
+  float amplitude = pose[2].w;
   vec3 local = aPosition;
   float firstJointU = uTailJointsU.x;
   float secondJointU = uTailJointsU.y;
@@ -387,11 +388,11 @@ void main() {
   float secondHingeX = uFishHalfWidth * (1.0 - 2.0 * secondJointU);
   float thirdHingeX = uFishHalfWidth * (1.0 - 2.0 * thirdJointU);
 
-  float firstAngle = radians(6.5) * sin(uTailPhase) * uTailAmplitude;
+  float firstAngle = radians(6.5) * sin(phase) * amplitude;
   float secondAngle = radians(8.5) *
-      sin(uTailPhase - 0.38) * uTailAmplitude;
+      sin(phase - 0.38) * amplitude;
   float thirdAngle = radians(10.0) *
-      sin(uTailPhase - 0.72) * uTailAmplitude;
+      sin(phase - 0.72) * amplitude;
 
   if (aUv.x >= thirdJointU) {
     local = rotatePointAroundY(local, thirdHingeX, thirdAngle);
@@ -409,17 +410,17 @@ void main() {
   if (aUv.x >= thirdJointU) normalAngle += thirdAngle;
   vec3 localNormal = normalize(rotateAroundY(aNormal, normalAngle));
 
-  local *= uFishScale;
-  vec3 worldPosition = uFishPosition +
-      uForward * local.x + uUp * local.y + uSide * local.z;
+  local *= pose[0].w;
+  vec3 worldPosition = pose[3].xyz +
+      forward * local.x + up * local.y + side * local.z;
   vUv = aUv;
   vLocalNormal = localNormal;
   vSurfaceType = int(aSurfaceType + 0.5);
   vWorldPosition = worldPosition;
   vWorldNormal = normalize(
-      uForward * localNormal.x +
-      uUp * localNormal.y +
-      uSide * localNormal.z);
+      forward * localNormal.x +
+      up * localNormal.y +
+      side * localNormal.z);
   gl_Position = uProjection * uView * vec4(worldPosition, 1.0);
 }
 )glsl";
@@ -518,14 +519,12 @@ FishPose poseFromState(const world::World11FishState& fish) {
               speed / world::World11FishTrajectory::kMaximumSpeed, 0.0f, 1.0f)};
 }
 
-void setPose(const Gl33ShaderProgram& program, const FishPose& pose) {
-  program.setVec3("uFishPosition", pose.position.x, pose.position.y,
-                  pose.position.z);
-  program.setVec3("uForward", pose.forward.x, pose.forward.y, pose.forward.z);
-  program.setVec3("uUp", pose.up.x, pose.up.y, pose.up.z);
-  program.setVec3("uSide", pose.side.x, pose.side.y, pose.side.z);
-  program.setFloat("uTailPhase", pose.tailPhase);
-  program.setFloat("uTailAmplitude", pose.tailAmplitude);
+Matrix4 packedPose(const world::World11FishState& fish, float scale) {
+  const auto pose = poseFromState(fish);
+  return {pose.forward.x, pose.forward.y, pose.forward.z, scale,
+          pose.up.x, pose.up.y, pose.up.z, pose.tailPhase,
+          pose.side.x, pose.side.y, pose.side.z, pose.tailAmplitude,
+          pose.position.x, pose.position.y, pose.position.z, 1.0f};
 }
 
 void uploadReefFish(Gl33Mesh& mesh, float halfWidth, float halfHeight) {
@@ -551,6 +550,7 @@ struct Gl33World11FishRenderer::Resources {
   Gl33ShaderProgram fishShadowProgram;
   // Silver jack: body extruded from the texture silhouette.
   Gl33Mesh fishMesh;
+  Gl33Mesh juvenileMesh;
   Gl33Texture fishTexture;
   float fishHalfWidth = 0.0f;
   // Reef butterflyfish: procedural lofted body and fins.
@@ -612,13 +612,13 @@ void Gl33World11FishRenderer::render(
   }
   resources_->fishProgram.setFloat("uAlphaCutoff", 0.30f);
   resources_->fishProgram.setInt("uFishTexture", 0);
-  drawPopulation(resources_->fishProgram, simulationTime);
+  drawPopulation(resources_->fishProgram, camera, simulationTime);
   gl.BindTexture(kTexture2D, 0);
   gl.UseProgram(0);
 }
 
 void Gl33World11FishRenderer::renderShadowDepth(
-    float simulationTime, const Gl33ShadowMap& shadowMap) {
+    const Gl33Camera& camera, float simulationTime, const Gl33ShadowMap& shadowMap) {
   ensureInitialized();
   const Gl33ShaderProgram& program = resources_->fishShadowProgram;
   program.use();
@@ -626,27 +626,40 @@ void Gl33World11FishRenderer::renderShadowDepth(
   program.setMatrix4("uProjection", shadowMap.lightProjection());
   program.setFloat("uAlphaCutoff", 0.30f);
   program.setInt("uFishTexture", 0);
-  drawPopulation(program, simulationTime);
+  drawPopulation(program, camera, simulationTime);
   Gl33Api& gl = api();
   gl.BindTexture(kTexture2D, 0);
   gl.UseProgram(0);
 }
 
 void Gl33World11FishRenderer::drawPopulation(
-    const Gl33ShaderProgram& program, float simulationTime) {
+    const Gl33ShaderProgram& program, const Gl33Camera& camera, float simulationTime) {
   const double time = std::max(0.0f, simulationTime);
 
   program.setFloat("uFishHalfWidth", resources_->fishHalfWidth);
   program.setVec3("uTailJointsU", 0.68f, 0.80f, 0.90f);
   resources_->fishTexture.bind(0);
   for (std::size_t index = 0; index < trajectories_.size(); ++index) {
-    program.setFloat("uFishScale", index == 0 ? 1.0f :
-        0.52f + 0.065f * static_cast<float>(index));
+    const float scale = index == 0 ? 1.0f : 0.52f + 0.065f * static_cast<float>(index);
     program.setVec3("uFishTint", index % 2 == 0 ? 1.08f : 0.78f,
         0.94f, index % 2 == 0 ? 0.76f : 1.08f);
-    setPose(program, poseFromState(trajectories_[index].sample(time)));
+    program.setMatrix4("uPose[0]", packedPose(trajectories_[index].sample(time), scale).data());
     resources_->fishMesh.draw();
   }
+
+  const auto& school = shoals_.sample(time,
+      {camera.position[0], camera.position[1], camera.position[2]});
+  constexpr auto count = world::World11Shoals::kCount;
+  static_assert(count == 48, "Match the uPose array in the fish vertex shader");
+  std::array<float, 16 * count> poses{};
+  for (std::size_t i = 0; i < count; ++i) {
+    const float scale = 0.15f + 0.014f * static_cast<float>((i * 7) % 5);
+    const auto pose = packedPose(school[i], scale);
+    std::copy(pose.begin(), pose.end(), poses.data() + 16 * i);
+  }
+  program.setMatrix4("uPose[0]", poses.data(), static_cast<SizeI>(count));
+  program.setVec3("uFishTint", 1.05f, 1.25f, 1.32f);
+  resources_->juvenileMesh.drawInstanced(static_cast<SizeI>(count));
 
   // The reef fish tail starts at the narrow peduncle (u ~ 0.79).
   program.setFloat("uFishHalfWidth", resources_->reefHalfWidth);
@@ -654,10 +667,10 @@ void Gl33World11FishRenderer::drawPopulation(
   resources_->reefTexture.bind(0);
   for (std::size_t index = 0; index < reefTrajectories_.size(); ++index) {
     const float variation = static_cast<float>(index % 4);
-    program.setFloat("uFishScale", 0.86f + 0.06f * variation);
+    const float scale = 0.86f + 0.06f * variation;
     program.setVec3("uFishTint", 1.0f + 0.02f * variation,
                     0.97f + 0.01f * variation, 0.92f);
-    setPose(program, poseFromState(reefTrajectories_[index].sample(time)));
+    program.setMatrix4("uPose[0]", packedPose(reefTrajectories_[index].sample(time), scale).data());
     resources_->reefMesh.draw();
   }
 }
@@ -684,6 +697,10 @@ void Gl33World11FishRenderer::ensureInitialized() {
                  resources_->fishTexture,
                  resources_->fishHalfWidth,
                  kFishHalfHeight);
+
+  // Small silhouettes need fewer cross sections than the adult mesh.
+  uploadFishBody(resources_->juvenileMesh, resources_->fishTexture,
+                 resources_->fishHalfWidth, kFishHalfHeight, 20U);
 
   resources_->reefTexture.loadFget(
       "datasets/0x0000001C.fget", Gl33TextureWrap::ClampToEdge);

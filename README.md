@@ -38,9 +38,11 @@ runtime datasets next to the executable. OpenGL 3.3 graphics drivers are require
 
 ## Checks
 
-Five deterministic CPU tests cover decor, coral geometry, fish trajectories, the tube
-sponge colony and the
-reef fish mesh (including its texture outline).
+Six deterministic CPU tests cover decor, coral geometry, fish trajectories, the tube
+sponge colony, the reef fish mesh (including its texture outline) and shoal behaviour.
+Two schools of 24 juvenile jacks patrol the entrance and the arch. Approach within
+four metres to see the fish scatter and move away to watch them regroup.
+
 The optional `world11_scene_probe` target captures ten views and tests wave clearance,
 seabed collision, clearance through and above the arch, both piers, the keystone and
 the portal round trip:

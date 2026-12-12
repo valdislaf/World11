@@ -177,6 +177,7 @@ set(HG_CPP_SOURCES
   cpp/world/HudViewModel.cpp
   cpp/world/World11DecorGenerator.cpp
   cpp/world/World11FishTrajectory.cpp
+  cpp/world/World11Shoals.cpp
    cpp/world/PortalController.cpp
    cpp/world/CppWorldGl33.cpp
   cpp/world/VerticalMotionController.cpp
@@ -267,6 +268,15 @@ if (BUILD_TESTING)
   set_property(TARGET world11_coral_geometry_tests PROPERTY CXX_STANDARD_REQUIRED ON)
   set_property(TARGET world11_coral_geometry_tests PROPERTY CXX_EXTENSIONS OFF)
   add_test(NAME world11_coral_geometry COMMAND world11_coral_geometry_tests)
+
+  add_executable(world11_shoal_tests
+    tests/World11ShoalTests.cpp
+    cpp/world/World11Shoals.cpp
+    cpp/world/World11Shoals.hpp
+  )
+  target_include_directories(world11_shoal_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
+  target_compile_features(world11_shoal_tests PRIVATE cxx_std_17)
+  add_test(NAME world11_shoals COMMAND world11_shoal_tests)
 
   add_executable(world11_fish_trajectory_tests
     tests/World11FishTrajectoryTests.cpp

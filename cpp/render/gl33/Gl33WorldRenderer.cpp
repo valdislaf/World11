@@ -1373,7 +1373,7 @@ void Gl33WorldRenderer::render(const Gl33WorldFrame& frame) {
     drawWorld11Landmarks(shadowCaster, frame);
     world11DecorRenderer_->renderShadowDepth(frame.camera, frame.time,
                                              *world11ShadowMap_);
-    world11FishRenderer_->renderShadowDepth(frame.time, *world11ShadowMap_);
+    world11FishRenderer_->renderShadowDepth(frame.camera, frame.time, *world11ShadowMap_);
     world11ShadowMap_->endDepthPass();
     shadowMap = world11ShadowMap_.get();
   }

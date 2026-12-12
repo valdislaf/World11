@@ -2,6 +2,7 @@
 
 #include "render/gl33/Gl33Renderer.hpp"
 #include "world/World11FishTrajectory.hpp"
+#include "world/World11Shoals.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -30,16 +31,18 @@ public:
   void render(const Gl33Camera& camera, float simulationTime,
               const Gl33ShadowMap* shadowMap = nullptr);
   /// <summary>Draws the fish silhouettes into the active shadow depth pass.</summary>
-  void renderShadowDepth(float simulationTime, const Gl33ShadowMap& shadowMap);
+  void renderShadowDepth(const Gl33Camera& camera, float simulationTime,
+                         const Gl33ShadowMap& shadowMap);
 
 private:
   struct Resources;
   void ensureInitialized();
   void drawPopulation(const Gl33ShaderProgram& program,
-                      float simulationTime);
+                      const Gl33Camera& camera, float simulationTime);
 
   std::vector<world::World11FishTrajectory> trajectories_;
   std::vector<world::World11FishTrajectory> reefTrajectories_;
+  world::World11Shoals shoals_;
   std::unique_ptr<Resources> resources_;
 };
 

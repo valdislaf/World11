@@ -138,10 +138,10 @@ void Gl33ShaderProgram::use() const {
   }
 }
 
-void Gl33ShaderProgram::setMatrix4(const char* name, const float* value) const {
+void Gl33ShaderProgram::setMatrix4(const char* name, const float* value, SizeI count) const {
   const Int location = api().GetUniformLocation(program_, name);
   if (location >= 0) {
-    api().UniformMatrix4fv(location, 1, kFalse, value);
+    api().UniformMatrix4fv(location, count, kFalse, value);
   }
 }
 
