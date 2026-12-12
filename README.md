@@ -41,8 +41,9 @@ runtime datasets next to the executable. OpenGL 3.3 graphics drivers are require
 Five deterministic CPU tests cover decor, coral geometry, fish trajectories, the tube
 sponge colony and the
 reef fish mesh (including its texture outline).
-The optional `world11_scene_probe` target captures six views and tests wave clearance,
-seabed collision, the arch opening and the portal round trip:
+The optional `world11_scene_probe` target captures ten views and tests wave clearance,
+seabed collision, clearance through and above the arch, both piers, the keystone and
+the portal round trip:
 
 ```sh
 cmake --build build --target world11_scene_probe --parallel

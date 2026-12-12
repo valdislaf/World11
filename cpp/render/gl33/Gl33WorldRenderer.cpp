@@ -1195,53 +1195,13 @@ void drawWorld11Landmarks(Painter& painter, const Gl33WorldFrame& frame) {
   const auto arch = world::kWorld11Arch;
   const float archFloor = world::world11SeabedHeight(arch.x, arch.z);
 
-  auto drawArchStone = [&](const std::array<float, 10>& piece) {
-    const float x = arch.x + piece[0];
-    const float y = archFloor + piece[1];
-    const float z = arch.z + piece[2];
-    const float tone = piece[9];
-
+  for (const auto& stone : world::kWorld11ArchStones) {
     painter.reefRock(
-        x, y, z,
-        piece[3], piece[4], piece[5],
-        {0.24f * tone, 0.31f * tone, 0.29f * tone, 1.0f},
-        0.0f,
-        piece[6], piece[7], piece[8]);
-  };
-
-  // Authored rubble arch: narrow piers and a segmented crown produce a clear
-  // architectural opening instead of a continuous semi-elliptic "sausage".
-  constexpr std::array<std::array<float, 10>, 4> leftPier = {{
-      {-5.10f, 0.24f, -0.10f, 2.25f, 0.62f, 2.00f,  0.03f, -0.10f, -0.05f, 0.92f},
-      {-4.30f, 1.00f, -0.08f, 1.72f, 1.00f, 1.58f, -0.04f,  0.08f, -0.14f, 0.97f},
-      {-3.70f, 2.10f,  0.04f, 1.52f, 1.08f, 1.40f,  0.08f,  0.16f, -0.26f, 1.02f},
-      {-3.05f, 3.12f,  0.10f, 1.36f, 0.94f, 1.24f,  0.12f,  0.18f, -0.48f, 1.00f},
-  }};
-
-  constexpr std::array<std::array<float, 10>, 4> rightPier = {{
-      { 5.00f, 0.22f,  0.14f, 2.10f, 0.58f, 1.90f, -0.02f,  0.12f,  0.05f, 0.90f},
-      { 4.22f, 0.98f,  0.06f, 1.66f, 0.98f, 1.52f,  0.05f, -0.06f,  0.13f, 0.95f},
-      { 3.62f, 2.04f, -0.02f, 1.46f, 1.08f, 1.34f, -0.09f, -0.16f,  0.28f, 1.00f},
-      { 3.04f, 3.02f, -0.08f, 1.30f, 0.92f, 1.18f, -0.12f, -0.20f,  0.50f, 0.98f},
-  }};
-
-  constexpr std::array<std::array<float, 10>, 6> archCrown = {{
-      {-2.22f, 3.92f,  0.04f, 1.62f, 0.86f, 1.22f,  0.10f,  0.04f, 0.86f, 1.02f},
-      {-1.18f, 4.74f,  0.08f, 1.72f, 0.82f, 1.22f, -0.04f,  0.00f, 1.12f, 1.06f},
-      {-0.10f, 5.20f,  0.10f, 1.78f, 0.80f, 1.28f,  0.02f,  0.00f, 1.46f, 1.10f},
-      { 0.96f, 5.06f,  0.04f, 1.74f, 0.80f, 1.24f,  0.02f,  0.02f, 1.72f, 1.08f},
-      { 1.92f, 4.34f, -0.02f, 1.62f, 0.84f, 1.18f, -0.05f,  0.02f, 2.02f, 1.02f},
-      { 2.58f, 3.58f, -0.06f, 1.34f, 0.84f, 1.10f, -0.08f,  0.04f, 2.28f, 0.98f},
-  }};
-
-  constexpr std::array<std::array<float, 10>, 1> keystone = {{
-      {0.06f, 5.78f, 0.02f, 0.98f, 0.44f, 0.86f, 0.00f, 0.02f, 1.56f, 1.08f},
-  }};
-
-  for (const auto& piece : leftPier) drawArchStone(piece);
-  for (const auto& piece : rightPier) drawArchStone(piece);
-  for (const auto& piece : archCrown) drawArchStone(piece);
-  for (const auto& piece : keystone) drawArchStone(piece);
+        arch.x + stone.x, archFloor + stone.y, arch.z + stone.z,
+        stone.scaleX, stone.scaleY, stone.scaleZ,
+        {0.24f * stone.tone, 0.31f * stone.tone, 0.29f * stone.tone, 1.0f},
+        0.0f, 0.0f, 0.0f, stone.roll);
+  }
 
   // Low rubble broadens the contact with the seabed without creating two
   // oversized "feet".
@@ -1267,23 +1227,23 @@ void drawWorld11Landmarks(Painter& painter, const Gl33WorldFrame& frame) {
 
   // Sparse growths sit on the sides of the masonry, not on the front face.
   painter.reefRock(
-      arch.x - 2.95f, archFloor + 3.55f, arch.z + 0.72f,
+      arch.x - 3.04f, archFloor + 3.20f, arch.z + 1.18f,
       0.20f, 0.32f, 0.20f,
       {0.78f, 0.45f, 0.30f, 1.0f}, 0.16f,
       0.16f, 0.34f, -0.42f);
   painter.reefRock(
-      arch.x - 2.86f, archFloor + 3.84f, arch.z + 0.76f,
+      arch.x - 2.95f, archFloor + 3.49f, arch.z + 1.22f,
       0.11f, 0.20f, 0.11f,
       {0.96f, 0.74f, 0.46f, 1.0f}, 0.34f,
       0.26f, 0.28f, -0.18f);
 
   painter.reefRock(
-      arch.x + 2.44f, archFloor + 4.00f, arch.z - 0.58f,
+      arch.x + 2.85f, archFloor + 3.68f, arch.z - 1.20f,
       0.18f, 0.28f, 0.18f,
       {0.74f, 0.42f, 0.28f, 1.0f}, 0.14f,
       -0.12f, -0.28f, 0.32f);
   painter.reefRock(
-      arch.x + 2.34f, archFloor + 4.24f, arch.z - 0.62f,
+      arch.x + 2.75f, archFloor + 3.92f, arch.z - 1.24f,
       0.10f, 0.18f, 0.10f,
       {0.94f, 0.70f, 0.44f, 1.0f}, 0.30f,
       -0.20f, -0.14f, 0.20f);
