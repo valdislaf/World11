@@ -1388,7 +1388,7 @@ void Gl33WorldRenderer::render(const Gl33WorldFrame& frame) {
   }
 
   if (depthBasedWater) {
-    oceanRenderer_->renderSeabed(frame.camera, shadowMap);
+    oceanRenderer_->renderSeabed(frame.camera, shadowMap, frame.time);
     world11DecorRenderer_->render(frame.camera, frame.time, shadowMap);
     world11FishRenderer_->render(frame.camera, frame.time, shadowMap);
   }

@@ -24,6 +24,8 @@ public:
   void upload(const std::vector<Gl33Vertex>& vertices,
               const std::vector<std::uint32_t>& indices);
   void draw() const;
+  /// <summary>Draws indexed copies with a distinct shader instance ID.</summary>
+  void drawInstanced(SizeI count) const;
 
 private:
   Gl33VertexArray vertexArray_;
