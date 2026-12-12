@@ -160,14 +160,19 @@ void CppWorldGl33::initColliders() {
     case 11: {
       const auto arch = kWorld11Arch;
       const float baseY = world11SeabedHeight(arch.x, arch.z);
-      for (int i = 0; i <= 14; ++i) {
-        const float angle = 3.14159265f * i / 14.0f;
-        const float x = arch.x + 6.0f * std::cos(angle);
-        const float y = baseY + 1.2f + 8.0f * std::sin(angle);
-        const float z = arch.z + 0.28f * std::sin(i * 1.7f);
-        // Inscribed boxes preserve the swim-through opening.
+      for (std::size_t i = 0; i < kWorld11ArchStones.size(); ++i) {
+        const auto& stone = kWorld11ArchStones[i];
+        // Project the reef mesh core onto the world axes. Limit the corners
+        // of the rotated bounds so the camera can slide past the bevels.
+        const float c = std::abs(std::cos(stone.roll));
+        const float s = std::abs(std::sin(stone.roll));
+        const float rx = 0.84f * stone.scaleX;
+        const float ry = 0.70f * stone.scaleY;
+        const float halfX = std::hypot(rx * c, ry * s);
+        const float halfY = std::hypot(rx * s, ry * c);
         addBox(collisionWorld_, "reef_arch_" + std::to_string(i),
-               x, y - 1.0f, z, 1.5f, 2.0f, 1.8f);
+               arch.x + stone.x, baseY + stone.y - halfY, arch.z + stone.z,
+               2.0f * halfX, 2.0f * halfY, 1.64f * stone.scaleZ);
       }
       break;
     }

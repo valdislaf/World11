@@ -107,6 +107,8 @@ int main(int argc, char** argv) {
       const View views[] = {
           {"entry", {0, 3.5f, -30}, {0, 2, -65}},
           {"arch", {-14, 1, -43}, {-16, -3, -64}},
+          {"arch_front", {-16, -7.7f, -52}, {-16, -7.7f, -64}},
+          {"arch_back", {-23, -6, -74}, {-16, -7.7f, -64}},
           {"seep", {-27, 4, -48}, {-35, -3, -62}},
           {"colony", {25, 3, -63}, {34, -1, -82}},
           {"surface", {0, 11, -45}, {0, 17, -60}},
@@ -198,15 +200,38 @@ int main(int argc, char** argv) {
         throw std::runtime_error("Camera penetrated seabed");
       }
       const auto arch = hg::world::kWorld11Arch;
-      const float passageY = hg::world::world11SeabedHeight(arch.x, arch.z) + 3.0f;
-      for (int i = 0; i <= 40; ++i) {
-        const float z = arch.z + 5.0f - i * 0.25f;
-        hg::RuntimeBridge::setCameraPosition(arch.x, passageY, z);
-        ocean.tick(engine, 1.0 / 60.0);
-        if (std::abs(hg::RuntimeBridge::cameraZ() - z) > 0.05) {
-          throw std::runtime_error("Reef arch opening is blocked");
+      const float floorY = hg::world::world11SeabedHeight(arch.x, arch.z);
+      auto checkClearPath = [&](float offsetX, float height) {
+        const float x = arch.x + offsetX;
+        const float y = floorY + height;
+        for (int i = 0; i <= 40; ++i) {
+          const float z = arch.z + 5.0f - i * 0.25f;
+          hg::RuntimeBridge::setCameraPosition(x, y, z);
+          ocean.tick(engine, 1.0 / 60.0);
+          if (std::abs(hg::RuntimeBridge::cameraX() - x) > 0.05 ||
+              std::abs(hg::RuntimeBridge::cameraY() - y) > 0.05 ||
+              std::abs(hg::RuntimeBridge::cameraZ() - z) > 0.05) {
+            throw std::runtime_error("Unexpected obstruction near reef arch");
+          }
         }
-      }
+      };
+      checkClearPath(0.0f, 3.0f);
+      checkClearPath(-1.5f, 2.5f);
+      checkClearPath(1.5f, 2.5f);
+      checkClearPath(0.0f, 9.0f);  // Former elliptical collider above the crown.
+
+      auto checkSolidStone = [&](float offsetX, float height) {
+        for (int i = 0; i <= 16; ++i) {
+          const float z = arch.z + 4.0f - i * 0.25f;
+          hg::RuntimeBridge::setCameraPosition(arch.x + offsetX, floorY + height, z);
+          ocean.tick(engine, 1.0 / 60.0);
+          if (hg::RuntimeBridge::cameraZ() > z + 0.05) return;
+        }
+        throw std::runtime_error("Camera passed into reef arch masonry");
+      };
+      checkSolidStone(-4.0f, 1.4f);
+      checkSolidStone(4.0f, 2.0f);
+      checkSolidStone(0.0f, 6.0f);
       hg::RuntimeBridge::setCameraPosition(0, hg::world::kWorld11ReturnPortalY, -20);
       ocean.tick(engine, 1.0 / 60.0);
       if (hg::RuntimeBridge::currentWorld() != 6) throw std::runtime_error("Return portal failed");
