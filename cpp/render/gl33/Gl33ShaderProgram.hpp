@@ -20,7 +20,8 @@ public:
 
   void build(const char* vertexSource, const char* fragmentSource);
   void use() const;
-  void setMatrix4(const char* name, const float* value) const;
+  /// <summary>Uploads one or more contiguous column-major 4x4 matrices.</summary>
+  void setMatrix4(const char* name, const float* value, SizeI count = 1) const;
   void setFloat(const char* name, float value) const;
   void setInt(const char* name, int value) const;
   void setVec3(const char* name, float x, float y, float z) const;
