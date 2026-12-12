@@ -6,6 +6,8 @@
 #include "render/gl33/Gl33ShadowMap.hpp"
 #include "render/gl33/World11WaterWaves.hpp"
 #include "world/World11Seabed.hpp"
+#include "world/World11WaterSurface.hpp"
+#include "render/gl33/World11Sunlight.hpp"
 
 #include <algorithm>
 #include <array>
@@ -315,6 +317,21 @@ uniform vec3 uFogColor;
 uniform float uWaterSurfaceY;
 uniform float uAbsorptionDensity;
 uniform float uDepthAbsorption;
+uniform float uTime;
+
+// Warp two crossing wave fronts in light space. Suppress subpixel ridges.
+float sandCaustics(vec3 point) {
+  vec2 p = point.xz - point.y * uLightDirection.xz / uLightDirection.y;
+  float t = uTime * 0.46;
+  vec2 q = p * 2.05 + 1.05 * sin(p.yx * 1.32 + vec2(t, -t))
+           + 0.55 * sin(p * 2.24 + p.yx * 0.81 - t);
+  vec2 waves = sin(q + 0.72 * sin(q.yx + t) + vec2(t, -0.7 * t));
+  float ridge = abs(waves.x * waves.y + 0.18 * sin(dot(p, vec2(2.8, -1.6)) + t));
+  float footprint = max(length(dFdx(p)), length(dFdy(p)));
+  float focus = 1.0 - smoothstep(0.0, 0.19, ridge);
+  float envelope = 0.65 + 0.35 * sin(q.x * 0.43 + q.y * 0.29 - t);
+  return (focus - 0.18) * envelope * (1.0 - smoothstep(0.045, 0.20, footprint));
+}
 
 out vec4 fragmentColor;
 
@@ -323,7 +340,8 @@ void main() {
   float diffuse = max(dot(normal, normalize(-uLightDirection)), 0.0);
   float shadow = world11ShadowVisibility(
       vWorldPosition, normal, uLightDirection);
-  float light = 0.28 + diffuse * 0.72 * shadow;
+  float focus = sandCaustics(vWorldPosition);
+  float light = 0.28 + diffuse * shadow * (0.72 + 0.49 * focus);
   vec3 litColor = uBaseColor.rgb * light;
   float distanceToCamera = length(vWorldPosition - uCameraPosition);
   float cameraDepth = max(0.0, uWaterSurfaceY - uCameraPosition.y);
@@ -450,7 +468,8 @@ void setSharedUniforms(Gl33ShaderProgram& program, const Matrix4& model,
   program.setMatrix4("uModel", model.data());
   program.setMatrix4("uView", view.data());
   program.setMatrix4("uProjection", projection.data());
-  program.setVec3("uLightDirection", -0.32f, -0.88f, -0.36f);
+  const auto& sun = kWorld11LightDirection;
+  program.setVec3("uLightDirection", sun[0], sun[1], sun[2]);
   program.setVec3("uCameraPosition", camera.x, camera.y, camera.z);
   program.setVec3("uPatchOrigin", patchOrigin.x, 0.0f, patchOrigin.z);
   program.setVec3("uFogColor", 0.10f, 0.32f, 0.40f);
@@ -496,6 +515,8 @@ struct Gl33Renderer::Resources {
   Gl33ShaderProgram waterProgram;
   Gl33ShaderProgram waterDepthProgram;
   Gl33ShaderProgram sceneCopyProgram;
+  Gl33ShaderProgram shaftsProgram;
+  Gl33ShaderProgram planktonProgram;
   UInt sceneFramebuffer = 0;
   UInt sceneColorTexture = 0;
   UInt sceneDepthTexture = 0;
@@ -524,7 +545,7 @@ void Gl33Renderer::beginOpaquePass(const Gl33Camera& camera) {
 }
 
 void Gl33Renderer::renderSeabed(const Gl33Camera& camera,
-                                const Gl33ShadowMap* shadowMap) {
+                                const Gl33ShadowMap* shadowMap, float time) {
   ensureInitialized();
   const Vec3 position{camera.position[0], camera.position[1], camera.position[2]};
   const Vec3 front{camera.front[0], camera.front[1], camera.front[2]};
@@ -548,6 +569,7 @@ void Gl33Renderer::renderSeabed(const Gl33Camera& camera,
     resources_->terrainProgram.use();
     setSharedUniforms(resources_->terrainProgram, model, view, projection,
                       position, patchOrigin);
+    resources_->terrainProgram.setFloat("uTime", time);
     resources_->terrainProgram.setVec4("uBaseColor", 0.52f, 0.40f, 0.22f, 1.0f);
     if (shadowMap != nullptr) {
       shadowMap->applyToReceiver(resources_->terrainProgram);
@@ -679,6 +701,44 @@ void Gl33Renderer::composeWater(const Gl33Camera& camera, float time) {
     resources_->waterMeshes[levelIndex].draw();
   }
 
+  // The default depth buffer now contains the nearest of surface and geometry.
+  // Keep it intact for plankton occlusion and the subsequent bubble pass.
+  const float immersion = std::clamp(
+      (world::world11WaterSurfaceHeight(position.x, position.z, time) - position.y) /
+          0.45f, 0.0f, 1.0f);
+  if (immersion > 0.0f) {
+    gl.Enable(kBlend);
+    gl.BlendFunc(kOne, kOne);
+    gl.DepthMask(kFalse);
+    gl.Disable(kDepthTest);
+    auto bindWaterColumn = [&](Gl33ShaderProgram& program) {
+      program.use();
+      program.setMatrix4("uView", view.data());
+      program.setMatrix4("uProjection", projection.data());
+      program.setVec3("uCameraPosition", position.x, position.y, position.z);
+      program.setFloat("uTime", time);
+      program.setFloat("uImmersion", immersion);
+    };
+    auto& shafts = resources_->shaftsProgram;
+    bindWaterColumn(shafts);
+    const auto& sun = kWorld11LightDirection;
+    shafts.setVec3("uLightDirection", sun[0], sun[1], sun[2]);
+    gl.ActiveTexture(kTexture0 + 1);
+    gl.BindTexture(kTexture2D, resources_->sceneDepthTexture);
+    shafts.setInt("uSceneDepth", 1);
+    shafts.setInt("uSurfaceDepth", 0);
+    gl.ActiveTexture(kTexture0);
+    gl.BindTexture(kTexture2D, resources_->waterSurfaceDepthTexture);
+    resources_->fullscreenQuad.draw();
+
+    gl.Enable(kDepthTest);
+    bindWaterColumn(resources_->planktonProgram);
+    resources_->planktonProgram.setFloat("uWaterSurfaceY", world::kWorld11WaterBaseY);
+    resources_->fullscreenQuad.drawInstanced(16 * 16 * 16);
+    gl.Disable(kBlend);
+    gl.BlendFunc(kSourceAlpha, kOneMinusSourceAlpha);
+  }
+
   gl.ActiveTexture(kTexture0 + 1);
   gl.BindTexture(kTexture2D, 0);
   gl.ActiveTexture(kTexture0);
@@ -767,6 +827,8 @@ void Gl33Renderer::ensureInitialized() {
       waterShader.c_str(), kDepthOnlyFragmentShader);
   resources_->sceneCopyProgram.build(kFullscreenVertexShader,
                                      kSceneCopyFragmentShader);
+  resources_->shaftsProgram.build(kFullscreenVertexShader, kWorld11ShaftsFragment);
+  resources_->planktonProgram.build(kWorld11PlanktonVertex, kWorld11PlanktonFragment);
   buildFullscreenQuad(resources_->fullscreenQuad);
 
   for (std::size_t levelIndex = 0; levelIndex < kGridLevels.size(); ++levelIndex) {

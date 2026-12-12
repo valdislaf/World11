@@ -44,4 +44,10 @@ void Gl33Mesh::draw() const {
   api().BindVertexArray(0);
 }
 
+void Gl33Mesh::drawInstanced(SizeI count) const {
+  vertexArray_.bind();
+  api().DrawElementsInstanced(kTriangles, indexCount_, kUnsignedInt, nullptr, count);
+  api().BindVertexArray(0);
+}
+
 }  // namespace hg::render::gl33
