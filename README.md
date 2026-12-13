@@ -2,7 +2,7 @@
 
 English · [Русский](README.ru.md)
 
-Explore the underwater world from **Horizon Gates** as a standalone C++17 application. Swim through the reef arch, follow a shoal or dive to the sponge colony. All seven runtime assets and the shared engine code are included.
+Explore the underwater world from **Horizon Gates** as a standalone C++17 application. Swim through the reef arch, follow a shoal or dive to the sponge colony. All eight runtime assets and the shared engine code are included.
 
 ![Reef arch and seagrass in World 11](docs/world11-reef.jpg)
 
@@ -22,12 +22,15 @@ Explore the underwater world from **Horizon Gates** as a standalone C++17 applic
 
 The ocean opens by default (`--world 11`). Use the local **X, Z** coordinates on the `Cam(local)` line. Y is height.
 
+- **Blacktip reef shark (0, −37).** Eight seconds into the simulation, the shark crosses the entry view at Y = 2.25 m. It returns about every 55 seconds.
 - **Reef arch (−16, −64).** Approach along the left side near (−20, −56) to see the seagrass part. Two schools of 24 juvenile jacks patrol the entrance and the arch. Come within four metres to see them scatter, then back away to watch them regroup.
 - **Bubble seep (−35, −62).** Follow the bubbles up toward the waves. Look back down to see moving sunlight patterns on the sand.
 - **Sponge colony (34, −82).** Look for butterflyfish among the tube sponges near the seabed.
 - **Return portal (0, −20).** Swim through to World 6. Its portal at (0, −30) takes you back to the ocean. Start with `--world 6` to visit the hub directly.
 
 ## Gallery
+
+![Blacktip reef shark](docs/blacktip.jpg)
 
 Each comparison shows the earlier scene on the left and the feature when introduced on the right.
 
@@ -81,7 +84,7 @@ ctest --test-dir build-ucrt --output-on-failure
 
 ## Tests and scene captures
 
-CTest runs six CPU tests covering decor and meadow generation, coral geometry, fish trajectories, shoal behaviour, the reef fish mesh and tube sponges. The optional `world11_scene_probe` target requires `BUILD_TESTING=ON` and an OpenGL context. Build it explicitly to capture ten BMP views and `timings.csv` and check the waves, seabed, arch and portal round trip.
+CTest runs six CPU tests covering decor and meadow generation, coral geometry, fish trajectories, shoal behaviour, reef fish and shark geometry, the shark patrol and tube sponges. The optional `world11_scene_probe` target requires `BUILD_TESTING=ON` and an OpenGL context. Build it explicitly to capture eleven BMP views and `timings.csv` and check the waves, seabed, arch and portal round trip.
 
 For Linux use the commands below. In UCRT64 substitute `build-ucrt` for `build-linux`.
 
@@ -116,7 +119,7 @@ See the [project map](docs/PROJECT_MAP.md) and [World 11 internals in Russian](d
 
 ## Editing textures
 
-The seven [runtime resources](datasets/README.md) are tracked in Git. Use Python 3 to edit them. Unpack, edit the PNGs under `assets/`, then repack. On Windows use `py -3` if needed.
+The eight [runtime resources](datasets/README.md) are tracked in Git. Use Python 3 to edit them. Unpack, edit the PNGs under `assets/`, then repack. On Windows use `py -3` if needed.
 
 ```sh
 python3 scripts/assets.py unpack

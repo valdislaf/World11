@@ -12,6 +12,7 @@ ASSETS = {
     '1B': 'sand_bottom_ocean.png',
     '1C': 'world11_fish_02.png',
     '1D': 'world11_tube_sponge.png',
+    '1E': 'world11_blacktip_shark.png',
 }
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
 

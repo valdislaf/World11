@@ -13,10 +13,8 @@ namespace hg::render::gl33 {
 class Gl33ShaderProgram;
 
 /// <summary>
-/// Draws two deterministic fish species: silver jacks sharing one mesh
-/// extruded from their texture, and a reef butterflyfish school with a
-/// procedural lofted mesh (texture 0x1C). Each fish has its own trajectory,
-/// scale and color tint.
+/// Draws silver jacks, butterflyfish and a patrolling blacktip reef shark.
+/// Both passes share the same time-dependent body and tail poses.
 /// </summary>
 class Gl33World11FishRenderer final {
 public:
