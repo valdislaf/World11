@@ -114,26 +114,26 @@ Matrix4 viewMatrix(const Vec3& eye, const Vec3& front,
   };
 }
 
-MeshData makeSeaweedRibbon() {
-  constexpr int segmentCount = 8;
+MeshData makeSeaweed(bool detailed) {
   MeshData mesh;
-  mesh.vertices.reserve((segmentCount + 1) * 2);
-  mesh.indices.reserve(segmentCount * 6);
-  for (int segment = 0; segment <= segmentCount; ++segment) {
-    const float height = static_cast<float>(segment) /
-        static_cast<float>(segmentCount);
-    const float halfWidth = 0.5f * (1.0f - 0.68f * height * height);
-    mesh.vertices.push_back(Gl33Vertex{
-        {-halfWidth, height, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, height}});
-    mesh.vertices.push_back(Gl33Vertex{
-        {halfWidth, height, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, height}});
-  }
-  for (int segment = 0; segment < segmentCount; ++segment) {
-    const std::uint32_t first = static_cast<std::uint32_t>(segment * 2);
-    mesh.indices.insert(mesh.indices.end(), {
-        first, first + 2U, first + 1U,
-        first + 1U, first + 2U, first + 3U,
-    });
+  // Keep the same central frond in distant chunks, without the folded midrib.
+  const int segments = detailed ? 20 : 6;
+  const int columns = detailed ? 3 : 2;
+  for (int leaf = 0; leaf < (detailed ? 3 : 1); ++leaf) {
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (int row = 0; row <= segments; ++row) {
+      const float t = static_cast<float>(row) / segments;
+      for (int col = 0; col < columns; ++col) {
+        const float side = 2.0f * col / (columns - 1) - 1.0f;
+        mesh.vertices.push_back(Gl33Vertex{
+            {side, t, 1.0f - 0.17f * leaf}, {},
+            {2.399963f * leaf, 0.09f + 0.13f * leaf}});
+        if (!row || !col) continue;
+        const auto a = base + (row - 1) * columns + col - 1;
+        const auto b = a + columns;
+        mesh.indices.insert(mesh.indices.end(), {a, a + 1, b, b, a + 1, b + 1});
+      }
+    }
   }
   return mesh;
 }
@@ -319,50 +319,41 @@ out vec3 vNormal;
 out vec4 vColor;
 out float vTransmission;
 
-void instanceBasis(out vec3 tangent, out vec3 up, out vec3 bitangent) {
-  up = normalize(iSeabedNormal);
-  vec3 helper = abs(up.y) < 0.96 ? vec3(0.0, 1.0, 0.0)
-                                  : vec3(1.0, 0.0, 0.0);
-  tangent = normalize(cross(helper, up));
-  bitangent = normalize(cross(up, tangent));
-}
-
-vec3 yawRotate(vec3 value, float angle) {
-  float sine = sin(angle);
-  float cosine = cos(angle);
-  return vec3(cosine * value.x - sine * value.z,
-              value.y,
-              sine * value.x + cosine * value.z);
+// Adjacent plants share the broad current. A smaller wave travels up each leaf.
+vec3 spine(float t, float lengthM, vec3 reach, float current, float phase) {
+  float wave = sin(8.4 * t + phase - uTime * 1.42);
+  float bend = t * t * (0.19 + 0.14 * sin(current - 2.7 * t));
+  float drift = bend * (0.55 + iYawPhaseAmplitude.z);
+  return lengthM * (vec3(0.91, 0.0, -0.41) * drift +
+      reach * (t * t + 0.24 * t * wave) +
+      vec3(0.0, t - t * t * t * (0.065 + 0.36 * aUv.y + 0.20 * bend), 0.0));
 }
 
 void main() {
-  float heightFactor = aUv.y;
-  float flexibleHeight = pow(heightFactor, 1.72);
-  float phase = uTime * 0.82 + iYawPhaseAmplitude.y +
-      dot(iPosition.xz, vec2(0.037, -0.029));
-  float sway = sin(phase) * iYawPhaseAmplitude.z * flexibleHeight;
-  float crossSway = cos(phase * 0.73 + 1.4) *
-      iYawPhaseAmplitude.z * 0.44 * flexibleHeight;
-  float staticLean = iSize.z * iSize.y * pow(heightFactor, 1.18);
-
-  vec3 localPosition = vec3(aPosition.x * iSize.x + sway + staticLean,
-                            aPosition.y * iSize.y,
-                            aPosition.z + crossSway);
-  localPosition = yawRotate(localPosition, iYawPhaseAmplitude.x);
-  vec3 localNormal = yawRotate(aNormal, iYawPhaseAmplitude.x);
-
-  vec3 tangent;
-  vec3 up;
-  vec3 bitangent;
-  instanceBasis(tangent, up, bitangent);
-  vec3 worldOffset = tangent * localPosition.x + up * localPosition.y +
-      bitangent * localPosition.z;
-  vec3 worldNormal = normalize(tangent * localNormal.x + up * localNormal.y +
-                               bitangent * localNormal.z);
-  vWorldPosition = iPosition + worldOffset;
-  vNormal = worldNormal;
-  vColor = iColor;
-  vTransmission = 0.0;
+  float side = aPosition.x;
+  float t = aPosition.y;
+  float phase = iYawPhaseAmplitude.y + aUv.x;
+  float angle = iYawPhaseAmplitude.x + aUv.x;
+  float lengthM = iSize.y * aPosition.z;
+  float current = uTime * 0.87 + dot(iPosition.xz, vec2(0.31, -0.23));
+  vec3 reach = vec3(cos(angle), 0.0, sin(angle)) * (aUv.y + 0.36 * iSize.z)
+             + 0.24 * vec3(iSeabedNormal.x, 0.0, iSeabedNormal.z);
+  vec3 center = spine(t, lengthM, reach, current, phase);
+  vec3 along = normalize(spine(t + 0.01, lengthM, reach, current, phase) - center);
+  float twist = angle + 1.8 * t + 0.64 * sin(6.0 * t + phase - uTime * 0.74);
+  vec3 across = normalize(cross(along, vec3(cos(twist), 0.0, sin(twist))));
+  vec3 face = cross(across, along);
+  float ripple = sin(27.0 * t + phase + side * 1.7 - uTime * 1.65);
+  float profile = (0.12 + 0.88 * smoothstep(0.0, 0.29, t))
+                * (1.0 - 0.97 * smoothstep(0.70, 1.0, t));
+  float width = iSize.x * profile * (0.48 + 0.24 * aPosition.z);
+  float fold = 0.23 + 0.18 * ripple;
+  vWorldPosition = iPosition + center + width *
+      (side * (1.0 + 0.11 * ripple) * across + abs(side) * fold * face);
+  vNormal = normalize(face - side * fold * across);
+  vec3 pigment = mix(vec3(0.32, 0.52, 0.24), vec3(3.8, 1.12, 0.49), sqrt(t));
+  vColor = vec4(iColor.rgb * pigment * (1.0 - 0.22 * abs(side)), 1.0);
+  vTransmission = 0.26 + 0.41 * t;
   gl_Position = uProjection * uView * vec4(vWorldPosition, 1.0);
 }
 )glsl";
@@ -931,6 +922,7 @@ struct Gl33World11DecorRenderer::Resources {
   Gl33ShaderProgram meadowProgram;
   Gl33ShaderProgram meadowShadowProgram;
   InstancedMesh seaweedMesh;
+  InstancedMesh distantSeaweedMesh;
   std::array<CoralVariantMeshes, CoralMeshSet::kTypeCount> coralMeshes;
   InstancedMesh bubbleMesh;
   Gl33ShaderProgram seaweedProgram;
@@ -1029,6 +1021,7 @@ void Gl33World11DecorRenderer::render(const Gl33Camera& camera, float time,
   applyShadows(resources_->seaweedProgram);
   resources_->seaweedProgram.setFloat("uTime", time);
   resources_->seaweedMesh.draw();
+  resources_->distantSeaweedMesh.draw();
 
   setFrameUniforms(resources_->meadowProgram, view, projection, cameraPosition);
   applyShadows(resources_->meadowProgram);
@@ -1064,6 +1057,7 @@ void Gl33World11DecorRenderer::renderShadowDepth(
       "uProjection", shadowMap.lightProjection());
   resources_->seaweedShadowProgram.setFloat("uTime", time);
   resources_->seaweedMesh.draw();
+  resources_->distantSeaweedMesh.draw();
 
   auto& meadow = resources_->meadowShadowProgram;
   meadow.use();
@@ -1140,7 +1134,8 @@ void Gl33World11DecorRenderer::ensureInitialized() {
       "datasets/0x00000018.fget", Gl33TextureWrap::Repeat);
   const std::string bubbleShader = bubbleVertexShaderSource();
   resources_->bubbleProgram.build(bubbleShader.c_str(), kBubbleFragmentShader);
-  resources_->seaweedMesh.uploadGeometry(makeSeaweedRibbon());
+  resources_->seaweedMesh.uploadGeometry(makeSeaweed(true));
+  resources_->distantSeaweedMesh.uploadGeometry(makeSeaweed(false));
   resources_->bubbleMesh.uploadGeometry(makeBubbleMesh());
   const CoralMeshSet coralMeshSet(generator_.seeds().coralSeed);
   for (std::size_t type = 0; type < CoralMeshSet::kTypeCount; ++type) {
@@ -1241,12 +1236,16 @@ void Gl33World11DecorRenderer::updateVisibleChunks(const Gl33Camera& camera) {
     }
   }
 
-  std::vector<GpuDecorInstance> seaweedInstances;
+  std::vector<GpuDecorInstance> seaweedInstances, distantSeaweedInstances;
   std::vector<GpuDecorInstance> bubbleInstances;
   for (const std::uint64_t key : cache_->activeKeys) {
     const world::World11DecorChunk& chunk = cache_->chunks.at(key);
+    // Switch only beyond two whole chunks (at least 64 m from the camera).
+    const bool nearCamera = std::abs(chunk.chunkX - cameraChunkX) <= 2 &&
+                            std::abs(chunk.chunkZ - cameraChunkZ) <= 2;
+    auto& plants = nearCamera ? seaweedInstances : distantSeaweedInstances;
     for (const world::World11DecorInstance& instance : chunk.seaweed) {
-      seaweedInstances.push_back(makeGpuInstance(instance));
+      plants.push_back(makeGpuInstance(instance));
     }
     for (const world::World11DecorInstance& instance : chunk.bubbles) {
       bubbleInstances.push_back(makeGpuInstance(instance));
@@ -1254,6 +1253,7 @@ void Gl33World11DecorRenderer::updateVisibleChunks(const Gl33Camera& camera) {
   }
 
   resources_->seaweedMesh.uploadInstances(seaweedInstances);
+  resources_->distantSeaweedMesh.uploadInstances(distantSeaweedInstances);
   const auto seep = world::kWorld11Seep;
   if (std::abs(world::World11DecorGenerator::chunkCoordinate(seep.x) - cameraChunkX) <= kVisibleChunkRadius &&
       std::abs(world::World11DecorGenerator::chunkCoordinate(seep.z) - cameraChunkZ) <= kVisibleChunkRadius) {

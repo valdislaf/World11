@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
       struct View { const char* name; std::array<float, 3> eye, target; };
       const View views[] = {
           {"entry", {0, 3.5f, -30}, {0, 2, -65}},
+          {"kelp", {-19, -6.4f, -36}, {-19, -6.7f, -42}},
           {"shark", {0, 2.65f, -34.6f}, {0, 2.25f, -37}},
           {"arch", {-14, 1, -43}, {-16, -3, -64}},
           {"arch_front", {-16, -7.7f, -52}, {-16, -7.7f, -64}},

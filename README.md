@@ -84,7 +84,7 @@ ctest --test-dir build-ucrt --output-on-failure
 
 ## Tests and scene captures
 
-CTest runs six CPU tests covering decor and meadow generation, coral geometry, fish trajectories, shoal behaviour, reef fish and shark geometry, the shark patrol and tube sponges. The optional `world11_scene_probe` target requires `BUILD_TESTING=ON` and an OpenGL context. Build it explicitly to capture eleven BMP views and `timings.csv` and check the waves, seabed, arch and portal round trip.
+CTest runs six CPU tests covering decor and meadow generation, coral geometry, fish trajectories, shoal behaviour, reef fish and shark geometry, the shark patrol and tube sponges. The optional `world11_scene_probe` target requires `BUILD_TESTING=ON` and an OpenGL context. Build it explicitly to capture twelve BMP views and `timings.csv` and check the waves, seabed, arch and portal round trip.
 
 For Linux use the commands below. In UCRT64 substitute `build-ucrt` for `build-linux`.
 
