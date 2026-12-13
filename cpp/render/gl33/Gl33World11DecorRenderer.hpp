@@ -25,10 +25,10 @@ public:
   Gl33World11DecorRenderer& operator=(const Gl33World11DecorRenderer&) = delete;
 
   void setSeeds(world::World11DecorSeeds seeds);
-  /// <summary>Draws coral and seaweed, receiving shadows when a map is supplied.</summary>
+  /// <summary>Draws coral, seaweed and seagrass, receiving shadows when a map is supplied.</summary>
   void render(const Gl33Camera& camera, float time,
               const Gl33ShadowMap* shadowMap = nullptr);
-  /// <summary>Draws coral and seaweed into the active shadow depth pass.</summary>
+  /// <summary>Draws coral, seaweed and seagrass into the active shadow depth pass.</summary>
   void renderShadowDepth(const Gl33Camera& camera, float time,
                          const Gl33ShadowMap& shadowMap);
   void renderBubbles(const Gl33Camera& camera, float time,
@@ -40,6 +40,7 @@ private:
   struct Cache;
 
   void ensureInitialized();
+  void updateMeadow(const Gl33Camera& camera);
   void updateVisibleChunks(const Gl33Camera& camera);
   void updateCoralInstances(const Gl33Camera& camera);
 

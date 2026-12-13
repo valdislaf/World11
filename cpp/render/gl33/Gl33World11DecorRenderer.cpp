@@ -138,6 +138,31 @@ MeshData makeSeaweedRibbon() {
   return mesh;
 }
 
+MeshData makeSeagrassTuft() {
+  MeshData mesh;
+  // Five tapered ribbons spiral outwards from a common rooted crown.
+  constexpr int segments = 4;
+  for (int blade = 0; blade < 5; ++blade) {
+    const float angle = blade * 2.399963f;
+    const float spread = 0.13f + 0.125f * blade;
+    const float length = 1.0f - 0.074f * blade;
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (int row = 0; row <= segments; ++row) {
+      const float t = static_cast<float>(row) / segments;
+      const float width = 0.5f * (1.0f - 0.96f * t * t);
+      for (float side : {-1.0f, 1.0f}) {
+        mesh.vertices.push_back(Gl33Vertex{
+            {side * width, length * t, spread * (0.22f + 0.78f * t * t)},
+            {std::cos(angle), 0.0f, std::sin(angle)}, {side, t}});
+      }
+      if (row == 0) continue;
+      const auto a = base + 2U * (row - 1);
+      mesh.indices.insert(mesh.indices.end(), {a, a + 1, a + 2, a + 2, a + 1, a + 3});
+    }
+  }
+  return mesh;
+}
+
 MeshData makeBubbleMesh() {
   constexpr std::array<Vec3, 6> positions = {{
       {0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f},
@@ -292,6 +317,7 @@ uniform float uTime;
 out vec3 vWorldPosition;
 out vec3 vNormal;
 out vec4 vColor;
+out float vTransmission;
 
 void instanceBasis(out vec3 tangent, out vec3 up, out vec3 bitangent) {
   up = normalize(iSeabedNormal);
@@ -336,6 +362,63 @@ void main() {
   vWorldPosition = iPosition + worldOffset;
   vNormal = worldNormal;
   vColor = iColor;
+  vTransmission = 0.0;
+  gl_Position = uProjection * uView * vec4(vWorldPosition, 1.0);
+}
+)glsl";
+
+constexpr char kSeagrassVertexShader[] = R"glsl(#version 330 core
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec3 iPosition;
+layout(location = 4) in vec3 iSeabedNormal;
+layout(location = 5) in vec3 iSize;
+layout(location = 6) in vec3 iYawPhaseAmplitude;
+layout(location = 7) in vec4 iColor;
+uniform mat4 uView;
+uniform mat4 uProjection;
+uniform vec3 uCameraPosition;
+uniform float uTime;
+out vec3 vWorldPosition;
+out vec3 vNormal;
+out vec4 vColor;
+out float vTransmission;
+
+void main() {
+  vec3 delta = iPosition - uCameraPosition;
+  float rangeXZ = length(delta.xz);
+  if (rangeXZ >= 23.5) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  float fade = 1.0 - smoothstep(18.0, 23.5, rangeXZ);
+  float t = aUv.y;
+  float yaw = iYawPhaseAmplitude.x;
+  float c = cos(yaw), s = sin(yaw);
+  vec2 outward = mat2(c, s, -s, c) * aNormal.xz;
+  vec2 across = vec2(-outward.y, outward.x);
+  // A travelling current moves adjacent blades together. Only the tips flutter.
+  float wave = sin(dot(iPosition.xz, vec2(0.81, 0.38)) - 1.32 * uTime);
+  float ripple = sin(iYawPhaseAmplitude.y + aNormal.x + 2.2 * uTime);
+  vec2 flow = vec2(0.14, -0.05) + iYawPhaseAmplitude.z *
+              (wave * vec2(1.0, 0.46) + 0.33 * ripple * outward);
+  // Distance to the whole stem lets the swimmer brush the tips from above.
+  float gap = delta.y + clamp(-delta.y, 0.0, iSize.y);
+  float push = 1.0 - smoothstep(0.25, 1.8, length(vec3(delta.xz, gap)));
+  vec2 away = delta.xz / max(0.16, length(delta.xz));
+  vec2 bend = flow + 0.74 * push * away;
+  float h = iSize.y * fade;
+  vec3 stem = normalize(mix(vec3(0, 1, 0), iSeabedNormal, 0.32));
+  vec3 offset = stem * (aPosition.y * h);
+  offset.xz += h * (outward * aPosition.z + bend * t * t);
+  offset.xz += across * aPosition.x * iSize.x * fade;
+  offset.y -= h * t * t * (0.44 * push + 0.09 * dot(flow, flow));
+  vWorldPosition = iPosition + offset - vec3(0, 0.045, 0);
+  float slope = 2.0 * t * dot(bend, outward) + 1.56 * (aPosition.z - 0.03);
+  vNormal = normalize(vec3(-outward.x, slope, -outward.y));
+  vTransmission = 0.30 + 0.28 * t;
+  vColor = vec4(iColor.rgb * (0.39 + 1.21 * t) + vec3(0.12, 0.09, 0.01) * t * t, 1);
   gl_Position = uProjection * uView * vec4(vWorldPosition, 1.0);
 }
 )glsl";
@@ -475,6 +558,7 @@ constexpr char kDecorFragmentShader[] = R"glsl(#version 330 core
 in vec3 vWorldPosition;
 in vec3 vNormal;
 in vec4 vColor;
+in float vTransmission;
 
 uniform vec3 uCameraPosition;
 uniform vec3 uLightDirection;
@@ -490,6 +574,8 @@ void main() {
   float diffuse = max(dot(normal, normalize(-uLightDirection)), 0.0);
   float shadow = world11ShadowVisibility(
       vWorldPosition, normal, uLightDirection);
+  // Thin blades transmit light from the back while keeping the base in shade.
+  diffuse = mix(diffuse, 0.84, vTransmission);
   vec3 litColor = vColor.rgb * (0.25 + diffuse * 0.75 * shadow);
   float distanceToCamera = length(vWorldPosition - uCameraPosition);
   float cameraDepth = max(0.0, uWaterSurfaceY - uCameraPosition.y);
@@ -841,6 +927,9 @@ struct Gl33World11DecorRenderer::Resources {
   using CoralVariantMeshes =
       std::array<CoralLodMeshes, CoralMeshSet::kVariantsPerType>;
 
+  InstancedMesh meadowMesh;
+  Gl33ShaderProgram meadowProgram;
+  Gl33ShaderProgram meadowShadowProgram;
   InstancedMesh seaweedMesh;
   std::array<CoralVariantMeshes, CoralMeshSet::kTypeCount> coralMeshes;
   InstancedMesh bubbleMesh;
@@ -856,6 +945,9 @@ struct Gl33World11DecorRenderer::Cache {
   using LodGroups = std::array<std::vector<GpuDecorInstance>, CoralMeshSet::kLodCount>;
   using VariantGroups = std::array<LodGroups, CoralMeshSet::kVariantsPerType>;
   std::array<VariantGroups, CoralMeshSet::kTypeCount> coralGroups;
+  std::unordered_map<std::uint64_t, std::vector<GpuDecorInstance>> meadowTiles;
+  int meadowX = 0;
+  int meadowZ = 0;
   std::array<float, 3> coralCamera{};
   bool coralCameraValid = false;
   std::unordered_map<std::uint64_t, world::World11DecorChunk> chunks;
@@ -878,6 +970,7 @@ void Gl33World11DecorRenderer::setSeeds(world::World11DecorSeeds seeds) {
   if (generator_.seeds().coralSeed != previousCoralSeed) {
     resources_.reset();
   }
+  cache_->meadowTiles.clear();
   cache_->chunks.clear();
   cache_->activeKeys.clear();
   cache_->coralLodState.clear();
@@ -891,6 +984,7 @@ void Gl33World11DecorRenderer::render(const Gl33Camera& camera, float time,
   ensureInitialized();
   updateVisibleChunks(camera);
   updateCoralInstances(camera);
+  updateMeadow(camera);
 
   const Vec3 cameraPosition{
       camera.position[0], camera.position[1], camera.position[2]};
@@ -935,6 +1029,11 @@ void Gl33World11DecorRenderer::render(const Gl33Camera& camera, float time,
   applyShadows(resources_->seaweedProgram);
   resources_->seaweedProgram.setFloat("uTime", time);
   resources_->seaweedMesh.draw();
+
+  setFrameUniforms(resources_->meadowProgram, view, projection, cameraPosition);
+  applyShadows(resources_->meadowProgram);
+  resources_->meadowProgram.setFloat("uTime", time);
+  resources_->meadowMesh.draw();
   gl.UseProgram(0);
 }
 
@@ -943,6 +1042,7 @@ void Gl33World11DecorRenderer::renderShadowDepth(
   ensureInitialized();
   updateVisibleChunks(camera);
   updateCoralInstances(camera);
+  updateMeadow(camera);
 
   // LOD cross-fades draw both levels here without dithering; the overlap is
   // invisible in the filtered shadow.
@@ -964,6 +1064,14 @@ void Gl33World11DecorRenderer::renderShadowDepth(
       "uProjection", shadowMap.lightProjection());
   resources_->seaweedShadowProgram.setFloat("uTime", time);
   resources_->seaweedMesh.draw();
+
+  auto& meadow = resources_->meadowShadowProgram;
+  meadow.use();
+  meadow.setMatrix4("uView", shadowMap.lightView());
+  meadow.setMatrix4("uProjection", shadowMap.lightProjection());
+  meadow.setVec3("uCameraPosition", camera.position[0], camera.position[1], camera.position[2]);
+  meadow.setFloat("uTime", time);
+  resources_->meadowMesh.draw();
   api().UseProgram(0);
 }
 
@@ -1014,6 +1122,10 @@ void Gl33World11DecorRenderer::ensureInitialized() {
       withWorld11Shadows(kDecorFragmentShader);
   const std::string coralFragmentShader =
       withWorld11Shadows(kCoralFragmentShader);
+  resources_->meadowProgram.build(kSeagrassVertexShader, decorFragmentShader.c_str());
+  initializeWorld11ShadowReceiver(resources_->meadowProgram);
+  resources_->meadowShadowProgram.build(kSeagrassVertexShader, kShadowDepthFragmentShader);
+  resources_->meadowMesh.uploadGeometry(makeSeagrassTuft());
   resources_->seaweedProgram.build(kSeaweedVertexShader,
                                    decorFragmentShader.c_str());
   resources_->coralProgram.build(kCoralVertexShader,
@@ -1041,6 +1153,45 @@ void Gl33World11DecorRenderer::ensureInitialized() {
       }
     }
   }
+}
+
+void Gl33World11DecorRenderer::updateMeadow(const Gl33Camera& camera) {
+  constexpr float size = world::World11DecorGenerator::kMeadowTileSize;
+  const int x = static_cast<int>(std::floor(camera.position[0] / size));
+  const int z = static_cast<int>(std::floor(camera.position[2] / size));
+  if (!cache_->meadowTiles.empty() && x == cache_->meadowX && z == cache_->meadowZ) return;
+
+  // Three neighbouring tiles cover the shader fade (23.5 m) even at a boundary.
+  // Transfer overlapping tiles and only generate the entering strip.
+  constexpr float radius = 3 * size;
+  const float centerX = (x + 0.5f) * size;
+  const float centerZ = (z + 0.5f) * size;
+  decltype(cache_->meadowTiles) next;
+  std::vector<GpuDecorInstance> instances;
+  for (int dz = -3; dz <= 3; ++dz) {
+    for (int dx = -3; dx <= 3; ++dx) {
+      const auto key = world::World11DecorGenerator::chunkKey(x + dx, z + dz);
+      auto& tile = next[key];
+      const auto previous = cache_->meadowTiles.find(key);
+      if (previous != cache_->meadowTiles.end()) {
+        tile = std::move(previous->second);
+      } else {
+        for (const auto& tuft : generator_.generateMeadow(x + dx, z + dz)) {
+          tile.push_back(makeGpuInstance(tuft));
+        }
+      }
+      // Cull only roots outside the fade radius for every camera in this tile.
+      for (const auto& tuft : tile) {
+        const float rx = std::max(0.0f, std::abs(tuft.position[0] - centerX) - size * 0.5f);
+        const float rz = std::max(0.0f, std::abs(tuft.position[2] - centerZ) - size * 0.5f);
+        if (rx * rx + rz * rz < radius * radius) instances.push_back(tuft);
+      }
+    }
+  }
+  cache_->meadowTiles = std::move(next);
+  cache_->meadowX = x;
+  cache_->meadowZ = z;
+  resources_->meadowMesh.uploadInstances(instances);
 }
 
 void Gl33World11DecorRenderer::updateVisibleChunks(const Gl33Camera& camera) {
