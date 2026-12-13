@@ -3,6 +3,9 @@
 #include "render/gl33/World11ReefFishGeometry.hpp"
 #include "world/World11ReefFishSchool.hpp"
 #include "world/World11Seabed.hpp"
+#include "render/gl33/World11SharkGeometry.hpp"
+#include "world/World11Shark.hpp"
+#include "world/World11WaterSurface.hpp"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -80,9 +83,9 @@ void testProfile() {
   }
 }
 
-void testMesh() {
-  const ReefFishMeshData mesh =
-      hg::render::gl33::buildReefFishMesh(kHalfWidth, kHalfHeight);
+template <class Builder>
+void testMesh(Builder build, float halfWidth, float halfHeight) {
+  const ReefFishMeshData mesh = build();
   if (mesh.vertices.empty() || mesh.indices.empty() ||
       mesh.indices.size() % 3 != 0) {
     fail("mesh must contain whole triangles");
@@ -96,8 +99,8 @@ void testMesh() {
         vertex.uv[1] < 0.0f || vertex.uv[1] > 1.0f) {
       fail("texture coordinates must stay inside the atlas");
     }
-    if (std::abs(vertex.position[0]) > kHalfWidth + 1.0e-4f ||
-        std::abs(vertex.position[1]) > kHalfHeight + 1.0e-4f) {
+    if (std::abs(vertex.position[0]) > halfWidth + 1.0e-4f ||
+        std::abs(vertex.position[1]) > halfHeight + 1.0e-4f) {
       fail("vertex outside the texture rectangle");
     }
     if (vertex.surfaceType != hg::render::gl33::kReefFishBodySurface &&
@@ -152,8 +155,7 @@ void testMesh() {
     fail("expected a dense body and double-sided fins");
   }
 
-  const ReefFishMeshData again =
-      hg::render::gl33::buildReefFishMesh(kHalfWidth, kHalfHeight);
+  const ReefFishMeshData again = build();
   if (again.indices != mesh.indices ||
       again.vertices.size() != mesh.vertices.size() ||
       std::memcmp(again.vertices.data(), mesh.vertices.data(),
@@ -217,6 +219,47 @@ void testTexture() {
   stbi_image_free(pixels);
 }
 
+void testShark() {
+  using namespace hg::render::gl33;
+  using namespace hg::world;
+  testMesh(buildWorld11Shark, kSharkHalfLength, 398.0f * kSharkHalfLength / 1086.0f);
+  const auto png = readFget("datasets/0x0000001E.fget");
+  int width = 0, height = 0, channels = 0;
+  auto* pixels = stbi_load_from_memory(png.data(), static_cast<int>(png.size()),
+                                       &width, &height, &channels, STBI_rgb_alpha);
+  if (!pixels || width != 2172 || height != 724 || pixels[3] != 0) {
+    fail("unexpected shark profile or missing transparency");
+  }
+  for (const auto& vertex : buildWorld11Shark().vertices) {
+    if (vertex.surfaceType != kReefFishBodySurface) continue;
+    const int x = static_cast<int>(vertex.uv[0] * width);
+    const int y = static_cast<int>(vertex.uv[1] * height);
+    if (x >= width || y >= height || pixels[4 * (y * width + x) + 3] < 64) {
+      fail("shark body outside texture at " + std::to_string(x) + "," + std::to_string(y));
+    }
+  }
+  stbi_image_free(pixels);
+
+  // Two full laps, including independent wave phases.
+  for (int i = 0; i <= 120 * 60; ++i) {
+    const double time = i / 60.0;
+    const auto shark = world11Shark(time);
+    const auto p = shark.position;
+    const auto v = shark.velocity;
+    const auto next = world11Shark(time + 0.01).position;
+    if (std::abs((next.x - p.x) * 100 - v.x) > 0.01 ||
+        std::abs((next.y - p.y) * 100 - v.y) > 0.01 ||
+        std::abs((next.z - p.z) * 100 - v.z) > 0.01 ||
+        !std::isfinite(shark.tailPhase)) {
+      fail("invalid shark heading or tail phase");
+    }
+    if (p.y < world11SeabedHeight(p.x, p.z) + kSharkHalfLength ||
+        p.y > world11WaterSurfaceHeight(p.x, p.z, static_cast<float>(time)) - kSharkHalfLength) {
+      fail("shark patrol leaves the water column");
+    }
+  }
+}
+
 void testSchool() {
   for (std::size_t i = 0; i < hg::world::kWorld11ReefFishCount; ++i) {
     hg::world::World11FishTrajectory trajectory =
@@ -241,7 +284,9 @@ void testSchool() {
 
 int main() {
   testProfile();
-  testMesh();
+  testMesh([] { return hg::render::gl33::buildReefFishMesh(kHalfWidth, kHalfHeight); },
+           kHalfWidth, kHalfHeight);
+  testShark();
   testTexture();
   testSchool();
   std::cout << "World11ReefFishGeometry tests passed\n";

@@ -96,6 +96,8 @@ set(HG_CPP_HEADERS
   cpp/render/gl33/Gl33World11DecorRenderer.hpp
   cpp/render/gl33/Gl33World11FishRenderer.hpp
   cpp/render/gl33/World11CoralGeometry.hpp
+  cpp/render/gl33/World11SharkGeometry.hpp
+  cpp/world/World11Shark.hpp
   cpp/render/gl33/World11ReefFishGeometry.hpp
   cpp/render/gl33/World11TubeSpongeGeometry.hpp
   cpp/render/gl33/World11WaterWaves.hpp
@@ -162,6 +164,7 @@ set(HG_CPP_SOURCES
   cpp/render/gl33/Gl33World11DecorRenderer.cpp
   cpp/render/gl33/Gl33World11FishRenderer.cpp
   cpp/render/gl33/World11CoralGeometry.cpp
+  cpp/render/gl33/World11SharkGeometry.cpp
   cpp/render/gl33/World11ReefFishGeometry.cpp
   cpp/render/gl33/World11TubeSpongeGeometry.cpp
   cpp/render/gl33/Gl33ShaderProgram.cpp
@@ -294,6 +297,9 @@ if (BUILD_TESTING)
 
   add_executable(world11_reef_fish_geometry_tests
     tests/World11ReefFishGeometryTests.cpp
+    cpp/render/gl33/World11SharkGeometry.cpp
+    cpp/render/gl33/World11SharkGeometry.hpp
+    cpp/world/World11Shark.hpp
     cpp/render/gl33/World11ReefFishGeometry.cpp
     cpp/render/gl33/World11ReefFishGeometry.hpp
     cpp/world/World11FishTrajectory.cpp
@@ -306,7 +312,7 @@ if (BUILD_TESTING)
   set_property(TARGET world11_reef_fish_geometry_tests PROPERTY CXX_STANDARD 17)
   set_property(TARGET world11_reef_fish_geometry_tests PROPERTY CXX_STANDARD_REQUIRED ON)
   set_property(TARGET world11_reef_fish_geometry_tests PROPERTY CXX_EXTENSIONS OFF)
-  # Reads datasets/0x0000001C.fget to check the texture against the mesh profile.
+  # Checks the packed reef fish and shark textures against their meshes.
   add_test(NAME world11_reef_fish_geometry COMMAND world11_reef_fish_geometry_tests
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 

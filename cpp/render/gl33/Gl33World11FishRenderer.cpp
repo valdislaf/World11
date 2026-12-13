@@ -8,6 +8,8 @@
 #include "render/gl33/Gl33Texture.hpp"
 #include "render/gl33/World11ReefFishGeometry.hpp"
 #include "world/World11ReefFishSchool.hpp"
+#include "render/gl33/World11SharkGeometry.hpp"
+#include "world/World11Shark.hpp"
 
 #include <algorithm>
 #include <array>
@@ -527,10 +529,9 @@ Matrix4 packedPose(const world::World11FishState& fish, float scale) {
           pose.position.x, pose.position.y, pose.position.z, 1.0f};
 }
 
-void uploadReefFish(Gl33Mesh& mesh, float halfWidth, float halfHeight) {
+void uploadLoft(Gl33Mesh& mesh, const ReefFishMeshData& data) {
   static_assert(sizeof(ReefFishVertex) == sizeof(Gl33Vertex),
                 "Reef fish vertices must match the shared Core layout");
-  const ReefFishMeshData data = buildReefFishMesh(halfWidth, halfHeight);
   std::vector<Gl33Vertex> vertices;
   vertices.reserve(data.vertices.size());
   for (const ReefFishVertex& source : data.vertices) {
@@ -555,6 +556,8 @@ struct Gl33World11FishRenderer::Resources {
   float fishHalfWidth = 0.0f;
   // Reef butterflyfish: procedural lofted body and fins.
   Gl33Mesh reefMesh;
+  Gl33Mesh sharkMesh;
+  Gl33Texture sharkTexture;
   Gl33Texture reefTexture;
   float reefHalfWidth = 0.0f;
 };
@@ -661,6 +664,14 @@ void Gl33World11FishRenderer::drawPopulation(
   program.setVec3("uFishTint", 1.05f, 1.25f, 1.32f);
   resources_->juvenileMesh.drawInstanced(static_cast<SizeI>(count));
 
+  program.setFloat("uFishHalfWidth", kSharkHalfLength);
+  program.setVec3("uTailJointsU", 0.46f, 0.65f, 0.795f);
+  program.setVec3("uFishTint", 1.0f, 1.03f, 1.06f);
+  const auto shark = packedPose(world::world11Shark(time), 1.0f);
+  program.setMatrix4("uPose[0]", shark.data());
+  resources_->sharkTexture.bind(0);
+  resources_->sharkMesh.draw();
+
   // The reef fish tail starts at the narrow peduncle (u ~ 0.79).
   program.setFloat("uFishHalfWidth", resources_->reefHalfWidth);
   program.setVec3("uTailJointsU", 0.66f, 0.76f, 0.86f);
@@ -708,8 +719,11 @@ void Gl33World11FishRenderer::ensureInitialized() {
       static_cast<float>(resources_->reefTexture.width()) /
       static_cast<float>(resources_->reefTexture.height());
   resources_->reefHalfWidth = world::kWorld11ReefFishHalfHeight * reefAspect;
-  uploadReefFish(resources_->reefMesh, resources_->reefHalfWidth,
-                 world::kWorld11ReefFishHalfHeight);
+  uploadLoft(resources_->reefMesh, buildReefFishMesh(
+      resources_->reefHalfWidth, world::kWorld11ReefFishHalfHeight));
+  resources_->sharkTexture.loadFget(
+      "datasets/0x0000001E.fget", Gl33TextureWrap::ClampToEdge);
+  uploadLoft(resources_->sharkMesh, buildWorld11Shark());
 }
 
 }  // namespace hg::render::gl33
