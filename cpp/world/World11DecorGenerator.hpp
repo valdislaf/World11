@@ -62,6 +62,11 @@ public:
   const World11DecorSeeds& seeds() const;
   World11DecorChunk generateChunk(int chunkX, int chunkZ) const;
 
+  /// <summary>Side length in metres of an independently streamed seagrass tile.</summary>
+  static constexpr float kMeadowTileSize = 8.0f;
+  /// <summary>Returns rooted tufts owned by this half-open tile, using the seaweed seed.</summary>
+  std::vector<World11DecorInstance> generateMeadow(int tileX, int tileZ) const;
+
   static int chunkCoordinate(float worldCoordinate);
   static std::uint64_t stableHash(std::uint64_t seed, std::uint64_t value);
   static std::uint64_t chunkKey(int chunkX, int chunkZ);

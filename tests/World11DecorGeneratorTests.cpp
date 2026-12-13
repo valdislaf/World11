@@ -238,6 +238,31 @@ int main() {
     return fail("worldSeed did not rebuild every decor type");
   }
 
+  std::unordered_set<std::uint64_t> meadowIds;
+  bool changed = false;
+  for (int z = -3; z <= 2; ++z) {
+    for (int x = -3; x <= 2; ++x) {
+      const auto tufts = first.generateMeadow(x, z);
+      if (!sameInstances(tufts, second.generateMeadow(x, z)) ||
+          !sameInstances(tufts, changedCoral.generateMeadow(x, z)) ||
+          !sameInstances(tufts, changedBubbles.generateMeadow(x, z))) {
+        return fail("Meadow generation is unstable or coupled to unrelated seeds");
+      }
+      changed |= !sameInstances(tufts, changedSeaweed.generateMeadow(x, z));
+      constexpr float size = World11DecorGenerator::kMeadowTileSize;
+      for (const auto& tuft : tufts) {
+        if (std::floor(tuft.x / size) != x || std::floor(tuft.z / size) != z ||
+            !meadowIds.insert(tuft.stableId).second ||
+            tuft.y != hg::world::world11SeabedHeight(tuft.x, tuft.z) ||
+            tuft.height <= 0.0f || tuft.height >= 1.5f ||
+            tuft.y + tuft.height >= World11DecorGenerator::kWaterSurfaceY) {
+          return fail("Invalid meadow tile ownership, grounding or height");
+        }
+      }
+    }
+  }
+  if (!changed || meadowIds.empty()) return fail("Missing or unseeded meadows");
+
   std::string groundingMessage;
   if (!validateGrounding(first, groundingMessage)) {
     return fail(groundingMessage);

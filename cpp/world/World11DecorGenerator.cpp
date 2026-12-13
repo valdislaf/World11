@@ -405,6 +405,44 @@ World11DecorChunk World11DecorGenerator::generateChunk(
   return result;
 }
 
+std::vector<World11DecorInstance> World11DecorGenerator::generateMeadow(
+    int tileX, int tileZ) const {
+  constexpr std::uint64_t salt = 0x4D4541444F573131ULL;
+  constexpr int cells = 14;
+  constexpr float spacing = kMeadowTileSize / cells;
+  const auto seed = makeChunkSeed(stableHash(seeds_.seaweedSeed, salt), tileX, tileZ);
+  std::vector<World11DecorInstance> tufts;
+  for (int i = 0; i < cells * cells; ++i) {
+    World11DecorInstance tuft;
+    tuft.stableId = makeInstanceSeed(seed, static_cast<std::uint32_t>(i));
+    Pcg32 random(tuft.stableId, salt);
+    const float x = tileX * kMeadowTileSize + (i % cells + random.range(0.06f, 0.94f)) * spacing;
+    const float z = tileZ * kMeadowTileSize + (i / cells + random.range(0.06f, 0.94f)) * spacing;
+
+    // Evaluate cover in world coordinates so beds cross tile boundaries.
+    const float cover = 0.29f + 0.46f * std::sin(0.49f * x + 0.24f * z) +
+        0.35f * std::cos(0.63f * z - 0.21f * x) +
+        0.21f * std::sin(1.42f * x - 0.87f * z);
+    if (random.unit() >= cover) continue;
+
+    tuft.x = x;
+    tuft.z = z;
+    const float vigour = std::min(1.0f, cover);
+    tuft.height = random.range(0.52f, 1.19f) * (0.55f + 0.54f * vigour);
+    tuft.width = random.range(0.055f, 0.115f);
+    tuft.yaw = random.range(0.0f, kTwoPi);
+    tuft.phase = random.range(0.0f, kTwoPi);
+    tuft.amplitude = random.range(0.12f, 0.26f);
+    const float hue = random.unit();
+    tuft.red = 0.12f + 0.23f * hue;
+    tuft.green = 0.46f + 0.21f * hue;
+    tuft.blue = 0.24f - 0.11f * hue;
+    seabedFrame(x, z, tuft.y, tuft.normalX, tuft.normalY, tuft.normalZ);
+    if (suitableSeabed(tuft)) tufts.push_back(tuft);
+  }
+  return tufts;
+}
+
 int World11DecorGenerator::chunkCoordinate(float worldCoordinate) {
   return static_cast<int>(std::floor(worldCoordinate / kChunkSize));
 }

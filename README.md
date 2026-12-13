@@ -43,6 +43,11 @@ sponge colony, the reef fish mesh (including its texture outline) and shoal beha
 Two schools of 24 juvenile jacks patrol the entrance and the arch. Approach within
 four metres to see the fish scatter and move away to watch them regroup.
 
+Low seagrass grows in patches between the taller seaweed clusters. Swim close
+to the bottom on the left side of the arch approach (around X = -20, Z = -56)
+to see the blades part. The same current and swimmer displacement drive their
+shadows. Meadow tiles use the seaweed seed and fade out at 23.5 m horizontally.
+
 The optional `world11_scene_probe` target captures ten views and tests wave clearance,
 seabed collision, clearance through and above the arch, both piers, the keystone and
 the portal round trip:
